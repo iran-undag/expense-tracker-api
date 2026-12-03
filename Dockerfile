@@ -56,4 +56,7 @@ ENTRYPOINT ["java", \
   "-XX:TieredStopAtLevel=1", \
   "-XX:MaxRAMPercentage=75.0", \
   "-Dspring.jmx.enabled=false", \
+  "-Dspring.main.lazy-initialization=true", \
+  "-Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false", \
+  "-Dspring.jpa.properties.hibernate.dialect=org.hibernate.dialect.SQLServerDialect", \
   "org.springframework.boot.loader.launch.JarLauncher"]
