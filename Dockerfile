@@ -44,7 +44,7 @@ USER appuser
 RUN java -XX:ArchiveClassesAtExit=application.jsa \
   -Dspring.context.exit=onRefresh \
   -Dspring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration \
-  -jar application.jar
+  -jar application.jar || true
 
 # Expose port
 EXPOSE 8081
