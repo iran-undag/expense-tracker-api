@@ -8,8 +8,12 @@ COPY pom.xml .
 RUN mvn dependency:go-offline -B
 
 # Copy source code and build
+# Copy source code and build
 COPY . .
-RUN mvn clean package -DskipTests -DskipITs
+RUN mvn clean package -DskipTests -DskipITs && \
+    cp target/*.jar application.jar && \
+    java -Djarmode=tools -jar application.jar extract --layers --destination extracted
+
 
 # Extract Spring Boot 3.3.0 layers for faster ghcr.io pulls & CDS
 RUN java -Djarmode=tools -jar target/*.jar extract --layers --destination extracted
