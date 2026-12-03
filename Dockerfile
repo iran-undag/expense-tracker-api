@@ -1,6 +1,6 @@
-# Stage 1: Build
+# Optimized Dockerfile for Spring Boot 3.3.0 with AppCDS, fast-boot flags, and Azure SQL support, Java 17
+# Stage 1: Build & Extract Layers
 FROM maven:3.9-eclipse-temurin-17-alpine AS builder
-
 WORKDIR /app
 
 # Copy pom.xml and download dependencies (cacheable layer)
@@ -11,36 +11,49 @@ RUN mvn dependency:go-offline -B
 COPY . .
 RUN mvn clean package -DskipTests -DskipITs
 
+# Extract Spring Boot 3.3.0 layers for faster ghcr.io pulls & CDS
+RUN java -Djarmode=tools -jar target/*.jar extract --layers --destination extracted
+
 # Stage 2: Runtime
 FROM eclipse-temurin:17-jre-alpine
-
 WORKDIR /app
 
-# Install curl and netcat for healthcheck/wait script
-RUN apk add --no-cache curl netcat-openbsd
+# Install curl for healthcheck
+RUN apk add --no-cache curl
 
 # Create non-root user
 RUN addgroup -g 1001 appuser && adduser -D -u 1001 -G appuser appuser
 
+# Copy extracted layers in order of least-to-most frequently changed
+COPY --from=builder --chown=appuser:appuser /app/extracted/dependencies/ ./
+COPY --from=builder --chown=appuser:appuser /app/extracted/spring-boot-loader/ ./
+COPY --from=builder --chown=appuser:appuser /app/extracted/snapshot-dependencies/ ./
+COPY --from=builder --chown=appuser:appuser /app/extracted/application/ ./
 
-# Copy built JAR from builder stage
-COPY --from=builder /app/target/*.jar app.jar
-
-# Copy wait-for-db helper script
-COPY scripts/wait-for-db.sh /app/wait-for-db.sh
-
-# Create logs directory and ensure ownership
-RUN mkdir -p /app/logs && chmod +x /app/wait-for-db.sh && chown -R appuser:appuser /app
+# Create logs directory and set permissions
+RUN mkdir -p /app/logs && chown -R appuser:appuser /app
 
 # Switch to non-root user
 USER appuser
 
+# Generate AppCDS archive at build time (skips DB & Flyway during training run)
+RUN java -XX:ArchiveClassesAtExit=application.jsa \
+  -Dspring.context.exit=onRefresh \
+  -Dspring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration \
+  org.springframework.boot.loader.launch.JarLauncher
+
 # Expose port
 EXPOSE 8081
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -fsS http://localhost:8081/actuator/health || exit 1
+# Allow 120s start-period for Azure SQL wake-up (~60s) + Flyway check
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=3 \
+  CMD curl -fsS http://localhost:8081/actuator/health/liveness || exit 1
 
-# Run the application with DB wait helper
-ENTRYPOINT ["/app/wait-for-db.sh", "java", "-jar", "app.jar"]
+# Run directly with AppCDS + Java 17 fast-boot flags (no wait-for-db.sh)
+ENTRYPOINT ["java", \
+  "-XX:SharedArchiveFile=application.jsa", \
+  "-XX:+TieredCompilation", \
+  "-XX:TieredStopAtLevel=1", \
+  "-XX:MaxRAMPercentage=75.0", \
+  "-Dspring.jmx.enabled=false", \
+  "org.springframework.boot.loader.launch.JarLauncher"]
