@@ -40,7 +40,7 @@ USER appuser
 RUN java -XX:ArchiveClassesAtExit=application.jsa \
   -Dspring.context.exit=onRefresh \
   -Dspring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration \
-  org.springframework.boot.loader.launch.JarLauncher
+  -jar application.jar
 
 # Expose port
 EXPOSE 8081
@@ -49,7 +49,7 @@ EXPOSE 8081
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=3 \
   CMD curl -fsS http://localhost:8081/actuator/health/liveness || exit 1
 
-# Run directly with AppCDS + Java 17 fast-boot flags (no wait-for-db.sh)
+# Run directly with AppCDS + Java 17 fast-boot flags
 ENTRYPOINT ["java", \
   "-XX:SharedArchiveFile=application.jsa", \
   "-XX:+TieredCompilation", \
@@ -59,4 +59,4 @@ ENTRYPOINT ["java", \
   "-Dspring.main.lazy-initialization=true", \
   "-Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false", \
   "-Dspring.jpa.properties.hibernate.dialect=org.hibernate.dialect.SQLServerDialect", \
-  "org.springframework.boot.loader.launch.JarLauncher"]
+  "-jar", "application.jar"]
