@@ -3,9 +3,15 @@ package com.example.expensetracker.config;
 import com.example.expensetracker.persistence.DataRealm;
 import com.example.expensetracker.persistence.RealmRoutingDataSource;
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.persistence.EntityManagerFactory;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.hibernate.SessionFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.flyway.FlywayDataSource;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +37,7 @@ public class DataSourceConfig {
     }
 
     @Bean(name = "primaryDataSource")
+    @FlywayDataSource
     @ConfigurationProperties("spring.datasource.hikari")
     HikariDataSource primaryDataSource(@Qualifier("primaryDataSourceProperties") DataSourceProperties properties) {
         return properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
@@ -43,17 +50,33 @@ public class DataSourceConfig {
     }
 
     @Bean
+    FlywayMigrationStrategy deferPersonalMigration() {
+        // The first personal connection runs this migration before application SQL.
+        return flyway -> {};
+    }
+
+    @Bean
     @Primary
     DataSource dataSource(
         @Qualifier("primaryDataSource") DataSource primaryDataSource,
-        @Qualifier("demoDataSource") DataSource demoDataSource
+        @Qualifier("demoDataSource") DataSource demoDataSource,
+        ObjectProvider<Flyway> flywayProvider,
+        ObjectProvider<EntityManagerFactory> entityManagerFactory
     ) {
+        DataSource personal = new InitializingDataSource(primaryDataSource, () -> {
+            Flyway flyway = flywayProvider.getIfAvailable();
+            if (flyway != null) {
+                flyway.migrate();
+                entityManagerFactory.getObject().unwrap(SessionFactory.class)
+                    .getSchemaManager().validateMappedObjects();
+            }
+        });
         RealmRoutingDataSource routingDataSource = new RealmRoutingDataSource();
         routingDataSource.setTargetDataSources(Map.of(
-            DataRealm.PRIMARY, primaryDataSource,
+            DataRealm.PRIMARY, personal,
             DataRealm.DEMO, demoDataSource
         ));
-        routingDataSource.setDefaultTargetDataSource(primaryDataSource);
+        routingDataSource.setDefaultTargetDataSource(personal);
         routingDataSource.afterPropertiesSet();
         return routingDataSource;
     }

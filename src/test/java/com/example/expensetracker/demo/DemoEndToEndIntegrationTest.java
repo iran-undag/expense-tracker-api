@@ -10,15 +10,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zaxxer.hikari.HikariDataSource;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -28,6 +31,7 @@ import org.testcontainers.containers.MSSQLServerContainer;
 import org.testcontainers.lifecycle.Startables;
 
 @SpringBootTest
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @AutoConfigureMockMvc
 @ActiveProfiles("prod")
 class DemoEndToEndIntegrationTest {
@@ -52,6 +56,8 @@ class DemoEndToEndIntegrationTest {
             () -> "http://localhost/unused-jwks");
     }
 
+    @Autowired @Qualifier("primaryDataSource") private HikariDataSource primaryPool;
+    @Autowired @Qualifier("demoDataSource") private HikariDataSource demoPool;
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @MockBean private JwtDecoder jwtDecoder;
@@ -63,7 +69,22 @@ class DemoEndToEndIntegrationTest {
     }
 
     @Test
+    void personalRequestLeavesDemoPoolStopped() throws Exception {
+        assertThat(primaryPool.isRunning()).isFalse();
+        mockMvc.perform(get("/api/expenses")
+                .with(jwt().jwt(token -> token.subject("personal-subject")
+                    .claim("oid", "personal-owner"))))
+            .andExpect(status().isOk());
+        assertThat(primaryPool.isRunning()).isTrue();
+        assertThat(demoPool.isRunning()).isFalse();
+    }
+
+    @Test
     void isolatesRealmsEnforcesCapacityAndQuotaAndReleasesSlotOnLogout() throws Exception {
+        assertThat(primaryPool.isRunning()).isFalse();
+        String firstToken = createDemoSession("198.51.100.91");
+        assertThat(primaryPool.isRunning()).isFalse();
+
         mockMvc.perform(post("/api/expenses")
                 .with(jwt().jwt(token -> token.subject("personal-subject")
                     .claim("oid", "personal-owner")))
@@ -71,7 +92,7 @@ class DemoEndToEndIntegrationTest {
                 .content(expenseJson("Personal only")))
             .andExpect(status().isOk());
 
-        String firstToken = createDemoSession("198.51.100.91");
+        assertThat(primaryPool.isRunning()).isTrue();
         String secondToken = createDemoSession("198.51.100.92");
 
         mockMvc.perform(get("/api/expenses")
