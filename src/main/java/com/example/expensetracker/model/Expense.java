@@ -46,6 +46,9 @@ public class Expense {
     @Schema(description = "User identifier associated with the expense", example = "user-123")
     private String userid;
 
+    @Column(name = "sync_id", length = 36)
+    private String syncId;
+
     @Column(name = "demo_session_id")
     private UUID demoSessionId;
 

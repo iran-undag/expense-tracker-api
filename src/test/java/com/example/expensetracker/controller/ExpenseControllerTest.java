@@ -9,6 +9,7 @@ import com.example.expensetracker.security.CurrentUserService;
 import com.example.expensetracker.security.UserDataScope;
 import com.example.expensetracker.service.ExpenseFilterCriteria;
 import com.example.expensetracker.service.ExpenseService;
+import com.example.expensetracker.service.ExpenseSyncService;
 import com.example.expensetracker.service.ReceiptCategoryNormalizer;
 import com.example.expensetracker.service.ReceiptProcessor;
 import com.example.expensetracker.service.RecurringExpenseService;
@@ -66,6 +67,9 @@ class ExpenseControllerTest {
     private ExpenseService expenseService;
 
     @MockBean
+    private ExpenseSyncService expenseSyncService;
+
+    @MockBean
     private ReceiptProcessor receiptProcessor;
 
     @MockBean
@@ -94,6 +98,23 @@ class ExpenseControllerTest {
         when(mutationExecutor.execute(any(), org.mockito.ArgumentMatchers.anyInt(), any()))
             .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(2)).get());
         when(reservationService.reserve(any(), eq(1))).thenReturn(java.util.UUID.randomUUID());
+    }
+
+    @Test
+    void syncExpense_shouldUseTheAuthenticatedOwnerAndReturnTheSyncId() throws Exception {
+        var key = java.util.UUID.randomUUID();
+        Authentication authentication = new TestingAuthenticationToken("testuser", null);
+        Expense saved = Expense.builder().id(102L).userid("testuser").syncId(key.toString()).build();
+        when(currentUserService.getDataScope(authentication)).thenReturn(SCOPE);
+        when(expenseSyncService.submit(eq(SCOPE), eq(key), any(Expense.class))).thenReturn(saved);
+
+        mockMvc.perform(post("/api/expenses/sync").principal(authentication)
+                .param("syncId", key.toString())
+                .contentType("application/json")
+                .content("{\"amount\":40}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(102))
+            .andExpect(jsonPath("$.syncId").value(key.toString()));
     }
 
     @Test

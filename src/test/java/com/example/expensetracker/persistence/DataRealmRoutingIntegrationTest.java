@@ -66,6 +66,7 @@ class DataRealmRoutingIntegrationTest {
                 date date,
                 category varchar(255),
                 userid varchar(255),
+                sync_id varchar(36),
                 demo_session_id uuid,
                 is_demo_seed boolean not null
             )

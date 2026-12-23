@@ -13,6 +13,7 @@ import com.example.expensetracker.security.CurrentUserService;
 import com.example.expensetracker.security.UserDataScope;
 import com.example.expensetracker.service.ExpenseFilterCriteria;
 import com.example.expensetracker.service.ExpenseService;
+import com.example.expensetracker.service.ExpenseSyncService;
 import com.example.expensetracker.service.ReceiptProcessor;
 import com.example.expensetracker.service.ReceiptCategoryNormalizer;
 import com.example.expensetracker.service.RecurringExpenseService;
@@ -32,10 +33,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/expenses")
@@ -58,6 +61,7 @@ public class ExpenseController {
     );
 
     private final ExpenseService expenseService;
+    private final ExpenseSyncService expenseSyncService;
     private final ReceiptProcessor receiptProcessor;
     private final ReceiptCategoryNormalizer receiptCategoryNormalizer;
     private final CurrentUserService currentUserService;
@@ -84,6 +88,21 @@ public class ExpenseController {
         Expense savedExpense = mutationExecutor.execute(
             authentication, 1, () -> expenseService.saveExpense(scope, expenseEntity));
         return ResponseEntity.ok(ExpenseMapper.toDto(savedExpense));
+    }
+
+    @PostMapping("/sync")
+    @Operation(summary = "Save a queued expense once per account and sync ID")
+    public ResponseEntity<ExpenseResponseDto> syncExpense(
+        @RequestParam UUID syncId,
+        @Valid @RequestBody ExpenseCreateRequestDto request,
+        Authentication authentication
+    ) {
+        UserDataScope scope = currentUserService.getDataScope(authentication);
+        if (scope.demo()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sync requires a personal account.");
+        }
+        Expense expense = expenseSyncService.submit(scope, syncId, ExpenseMapper.toEntity(request));
+        return ResponseEntity.ok(ExpenseMapper.toDto(expense));
     }
 
     @GetMapping

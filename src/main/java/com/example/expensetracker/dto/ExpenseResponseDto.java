@@ -1,6 +1,7 @@
 package com.example.expensetracker.dto;
 
 import com.example.expensetracker.model.Expense;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,6 +20,9 @@ public class ExpenseResponseDto {
 
     @Schema(description = "Unique identifier", example = "1", accessMode = Schema.AccessMode.READ_ONLY)
     private Long id;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String syncId;
 
     @Schema(description = "Description of the expense", example = "Lunch at Subway")
     private String description;
@@ -43,6 +47,7 @@ public class ExpenseResponseDto {
         }
         return ExpenseResponseDto.builder()
                 .id(expense.getId())
+                .syncId(expense.getSyncId())
                 .description(expense.getDescription())
                 .amount(expense.getAmount())
                 .date(expense.getDate())

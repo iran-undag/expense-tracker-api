@@ -41,10 +41,25 @@ class DemoSchemaMigrationTest {
             .contains("id", "expires_at", "used_actions", "reserved_actions");
         assertThat(columns("demo_session_admission")).contains("id", "admitted_at");
         assertThat(tableExists("demo_session_attempt")).isFalse();
-        assertThat(columns("expense")).contains("demo_session_id", "is_demo_seed");
+        assertThat(columns("expense")).contains("demo_session_id", "is_demo_seed", "sync_id");
         assertThat(columns("budget")).contains("demo_session_id", "is_demo_seed");
         assertThat(columns("expense_category")).contains("demo_session_id", "is_demo_seed");
         assertThat(columns("recurring_expense")).contains("demo_session_id", "is_demo_seed");
+    }
+
+    @Test
+    void expenseSubmissionKeyIsUniquePerOwner() throws SQLException {
+        try (Connection connection = SQL_SERVER.createConnection("");
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                INSERT INTO expense_submission (owner_id, sync_id, expense_id)
+                VALUES ('owner-a', 'mobile-key', 101), ('owner-b', 'mobile-key', 102)
+                """);
+            assertThatThrownBy(() -> statement.executeUpdate("""
+                INSERT INTO expense_submission (owner_id, sync_id, expense_id)
+                VALUES ('owner-a', 'mobile-key', 103)
+                """)).isInstanceOf(SQLException.class);
+        }
     }
 
     @Test
