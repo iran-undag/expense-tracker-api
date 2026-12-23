@@ -114,8 +114,9 @@ public class ExpenseServiceImpl implements ExpenseService {
                 predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("date"), filters.toDate()));
             }
             if (filters.category() != null && !filters.category().isBlank()) {
+                var category = criteriaBuilder.trim(root.<String>get("category"));
                 predicates.add(criteriaBuilder.equal(
-                    criteriaBuilder.lower(root.get("category")),
+                    criteriaBuilder.lower(criteriaBuilder.coalesce(criteriaBuilder.nullif(category, ""), "Other")),
                     filters.category().trim().toLowerCase()
                 ));
             }

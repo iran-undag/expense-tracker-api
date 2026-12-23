@@ -61,6 +61,24 @@ class ExpenseServiceFilterIntegrationTest {
     }
 
     @Test
+    void getAllExpenses_shouldMatchTheAnalyticsOtherCategory() {
+        LocalDate date = LocalDate.of(2026, 6, 10);
+        expenseRepository.saveAll(List.of(
+            expense("testuser", "Uncategorized", null, "3.00", date),
+            expense("testuser", "Blank category", " ", "5.00", date),
+            expense("testuser", "Explicit category", " Other ", "7.00", date)
+        ));
+
+        Page<Expense> result = expenseService.getAllExpenses(
+            "testuser", new ExpenseFilterCriteria(date, date, "Other", null, null, null),
+            PageRequest.of(0, 10));
+
+        assertThat(result.getContent())
+            .extracting(Expense::getDescription)
+            .containsExactlyInAnyOrder("Uncategorized", "Blank category", "Explicit category");
+    }
+
+    @Test
     void getAllExpenses_shouldSortAmountDescendingWithDateAndIdDescendingTies() {
         List<Expense> saved = expenseRepository.saveAll(List.of(
             expense("testuser", "Highest", "Amount sort", "30.00", LocalDate.of(2026, 8, 1)),
