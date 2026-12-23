@@ -104,7 +104,7 @@ public class ExpenseController {
         @RequestParam(required = false) String query,
         @PageableDefault(
             size = 10,
-            sort = "id",
+            sort = {"date", "id"},
             direction = Sort.Direction.DESC
         ) Pageable pageable,
         Authentication authentication

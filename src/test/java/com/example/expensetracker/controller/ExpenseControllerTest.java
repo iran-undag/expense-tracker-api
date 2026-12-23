@@ -103,7 +103,7 @@ class ExpenseControllerTest {
         expense.setDescription("Lunch");
         expense.setUserid("testuser");
         when(currentUserService.getDataScope(authentication)).thenReturn(SCOPE);
-        PageRequest pageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "id"));
+        PageRequest pageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "date", "id"));
         when(expenseService.getAllExpenses(any(com.example.expensetracker.security.UserDataScope.class), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(expense), pageable, 1));
 
@@ -116,6 +116,8 @@ class ExpenseControllerTest {
                 .andExpect(jsonPath("$.size").value(10))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.totalPages").value(1));
+
+        verify(expenseService).getAllExpenses(eq(SCOPE), any(), eq(pageable));
     }
 
     @Test
@@ -154,8 +156,7 @@ class ExpenseControllerTest {
         assertThat(filters.maxAmount()).isEqualByComparingTo("50.00");
         assertThat(filters.query()).isEqualTo("lunch");
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(5);
-        assertThat(pageableCaptor.getValue().getSort().getOrderFor("amount").getDirection())
-                .isEqualTo(Sort.Direction.DESC);
+        assertThat(pageableCaptor.getValue().getSort()).isEqualTo(pageable.getSort());
     }
 
     @Test
